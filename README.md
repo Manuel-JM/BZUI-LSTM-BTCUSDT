@@ -71,10 +71,10 @@ The 1s threshold is smaller because prices move much less in 20 seconds than in 
 
 You need a modern browser, an internet connection and a local web server. The app uses JavaScript modules, so opening `index.html` by double-clicking does not work.
 
-1. Clone the repository. Replace `YOUR-USERNAME` with the GitHub username that owns it:
+1. Clone the repository:
 
    ```
-   git clone https://github.com/YOUR-USERNAME/BZUI-LSTM-BTCUSDT.git
+   git clone https://github.com/Manuel-JM/BZUI-LSTM-BTCUSDT.git
    cd BZUI-LSTM-BTCUSDT
    ```
 
@@ -90,15 +90,17 @@ You need a modern browser, an internet connection and a local web server. The ap
 
 ## Test results and screenshots
 
-<!-- TODO: replace every [ ... ] below with values from your own live run, then delete this line. -->
+Test run: 27 December 2026, 1s timeframe, 300 candles, window 20, threshold ±0.01%, order size 0.01 BTC.
 
-Test run: [date], [timeframe] timeframe, threshold ±[value]%, order size [value] BTC.
+Screenshots 1 and 2 and the results table come from the same run. Screenshot 3 was taken in a separate session on the same day with the same settings, so the balances and trades visible in it are different.
 
 ### 1. Dummy account and portfolio summary
 
 ![Dummy account showing initial and updated balances](screenshots/1-account.png)
 
 ### 2. Simulated trade log
+
+The table scrolls on the page, so this image shows the newest trades.
 
 ![Table of simulated trades](screenshots/2-trades.png)
 
@@ -108,16 +110,24 @@ Test run: [date], [timeframe] timeframe, threshold ±[value]%, order size [value
 
 ### Analysis
 
+These results are for the run in screenshots 1 and 2. The MAPE values were read from the page during that run, at 06:15:59 UTC.
+
 | Result | Value |
 | --- | --- |
-| Candles checked | [ ] |
-| BUY / SELL / HOLD | [ ] / [ ] / [ ] |
-| Final equity | [ ] USDT |
-| Net profit/loss | [ ] USDT |
-| LSTM MAPE | [ ]% |
-| Repeat-last-close MAPE | [ ]% |
+| Candles checked | 204 |
+| BUY / SELL / HOLD | 20 / 0 / 184 |
+| Final USDT balance | 149.55 USDT |
+| Final BTC balance | 0.2000 BTC |
+| Final equity | 10,003.54 USDT |
+| Net profit/loss | +3.54 USDT (+0.035%) |
+| LSTM MAPE | 0.001% |
+| Repeat-last-close MAPE | 0.001% |
 
-[2 to 4 sentences: what the bot traded and why, whether the price then moved as predicted, and whether the LSTM beat the repeat-last-close baseline.]
+- **Trades:** The bot held for the first 111 or more candles because the predicted move stayed inside ±0.01%. It then made 20 BUY orders between 06:13:53 and 06:14:40 UTC, while the price was rising and the forecast was above +0.01%.
+- **Why it stopped buying:** Each order used about 493 USDT. After 20 orders only 149.55 USDT was left, so later BUY signals became HOLD.
+- **No SELL orders:** The forecast did not fall below -0.01% on any candle checked while the bot held BTC. The SELL rule was therefore not triggered in this run.
+- **Profit:** The +3.54 USDT is unrealised, because the bot still held 0.2 BTC when it was stopped. It comes from BTC rising above the average buying price of about 49,252 USDT.
+- **Model accuracy:** The LSTM and the repeat-last-close baseline had the same error to three decimal places. This run gives no evidence that the LSTM predicts better than assuming the price stays the same, and one short run in a rising market does not show that the strategy is profitable.
 
 ## Limitations
 
