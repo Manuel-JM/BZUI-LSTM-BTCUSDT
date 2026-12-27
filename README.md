@@ -1,45 +1,131 @@
-# LSTM forecast (BTC/USDT)
+# BTC/USDT LSTM paper-trading bot
 
-This page trains a tiny LSTM in the browser on live Binance prices and forecasts the next candles. It is an educational demo, not a trading tool.
+A browser app that trains a tiny LSTM on live BTC/USDT prices, forecasts the next 20 candles and trades on that forecast with a dummy account.
 
-## How it works
+**Simulation only.** The account is a JavaScript object. There is no exchange account, no testnet, no API key and no real money. The app only reads Binance's public price data.
 
-1. **Fetch.** Every second, `app.js` requests the latest candles for `BTCUSDT` from the Binance public klines API. It keeps only closed candles, because the candle still forming changes every second.
-2. **Transform.** The model predicts each candle's percentage change from the previous close, not the price itself. Changes are normalized to zero mean and unit standard deviation. The mean and standard deviation are set once, when the model is created.
-3. **Window.** The model reads a sliding window of the last `WINDOW` normalized changes (default 20) and predicts the next one. Each window and its next value form one training sample.
-4. **Train.** When a new closed candle arrives, the model trains for 30 epochs on all samples (learning rate 0.005). Training is skipped if no new candle has closed.
-5. **Forecast.** The model is run recursively: each predicted change is fed back in as input. Over 20 steps it produces 20 future prices, which are converted back to prices from the last close.
+## Project overview
 
-## The model
+This project extends the course reference repository, [msuiit-ph/BZUI-LSTM-BTCUSDT](https://github.com/msuiit-ph/BZUI-LSTM-BTCUSDT). The reference app fetches candles, trains `TinyLSTM` and draws the forecast. This version adds a virtual wallet, a trading bot and a dashboard panel.
 
-[tiny-lstm.js](./tiny-lstm.js) defines `TinyLSTM`, a single-cell LSTM with scalar input and hidden state.
+| File | Status | What it does |
+| --- | --- | --- |
+| `tiny-lstm.js` | Unchanged | LSTM cell with forget, input, candidate and output gates, trained with BPTT |
+| `unroll-graph.js` | Unchanged | Draws the unrolled LSTM network |
+| `app.js` | Extended | Fetches candles, trains, forecasts and passes each result to the bot |
+| `index.html` | Extended | Adds the "Dummy account and bot" card |
+| `wallet.js` | New | Dummy account: balances, position, equity, profit/loss and reset |
+| `trading-bot.js` | New | BUY / SELL / HOLD rule, order execution and trade history |
+| `bot-panel.js` | New | Connects the bot to the buttons, balances and trade table |
 
-- Gates: forget `f`, input `i`, candidate `c̃`, and output `o`, each with two weights (for the previous hidden state and the current input) and a bias.
-- Cell update: `c = f·c_prev + i·c̃`, hidden state `h = o·tanh(c)`.
-- Output: a linear layer `ŷ = wy·h + by`.
-- Training: backpropagation through time (BPTT) with a squared-error loss.
+How data moves through the app:
 
-The model has 14 parameters, so it is far too small to forecast markets reliably.
+1. `fetchCandles()` gets the latest candles and keeps only the closed ones.
+2. `trainAndForecast()` trains the LSTM when a new candle has closed, then projects 20 prices.
+3. The bot compares the last forecast price with the latest close.
+4. The bot decides BUY, SELL or HOLD, and updates the wallet if there is a trade.
 
-## Settings
+## Dummy account and trading strategy
 
-| Control | Effect |
+### Virtual wallet
+
+The wallet starts with 10,000.00 USDT and 0 BTC. After each order it updates both balances.
+
+- **Position:** "Holding BTC" when the BTC balance is above zero, otherwise "Holding cash".
+- **Total equity:** `USDT + BTC × latest close`
+- **Net profit/loss:** `total equity - 10,000`
+- **Reset account:** stops the bot, restores the starting balance and clears the trade history.
+
+### Trading rule
+
+```
+predicted move % = (20th forecast price / latest close - 1) × 100
+```
+
+| Signal | Condition | Order |
+| --- | --- | --- |
+| BUY | Predicted move is above `+threshold` and there is enough USDT | Buy 0.01 BTC |
+| SELL | Predicted move is below `-threshold` and BTC is held | Sell 0.01 BTC, or all BTC if less is held |
+| HOLD | Anything else | None |
+
+Each closed candle is checked once. Orders fill at that candle's closing price. After pressing Start, the bot waits for the next new candle, so it never trades on an old one. The bot can buy again on later candles while the signal stays above the threshold and USDT remains.
+
+### Hyperparameters
+
+| Parameter | Value |
 | --- | --- |
-| Style | Chart type: candlestick or line. |
-| Timeframe | Candle interval (for example 1 second, 1 minute). Changing it clears predictions and retrains. |
-| Data | Number of recent candles to load (up to 1000). Changing it retrains from scratch. |
-| Window size | Number of candles the model reads before each prediction. Changing it retrains from scratch. |
+| Symbol | BTCUSDT |
+| Timeframe | 1s by default (selectable, 1s to 1d) |
+| Candles loaded | 300 |
+| Window | 20 candles |
+| Horizon | 20 candles |
+| Epochs per new candle | 30 |
+| Learning rate | 0.005 |
+| Starting balance | 10,000.00 USDT, 0 BTC |
+| Signal threshold | ±0.01% on 1s, ±0.05% on 1m (editable on the page) |
+| Order size | 0.01 BTC (editable on the page) |
 
-## Reading the page
+The 1s threshold is smaller because prices move much less in 20 seconds than in 20 minutes.
 
-- **Chart.** The solid line is the actual price. *LSTM predicted* marks the model's one-step-ahead prediction for each past candle. *LSTM forecast* is the 20-candle forecast after the last close. *Repeat last close* is a naive baseline that holds the last price flat.
-- **Live network.** Shows one LSTM cell evaluated on the newest window: gate values, cell and hidden states, and the output ŷ. Edge thickness follows the weight magnitude.
-- **Unrolled LSTM cells.** A force-directed graph with one cell per window step. Each cell's hidden and cell states feed the next cell, and the last cell feeds the forecast. Drag nodes to move them, drag the background to pan, and scroll to zoom.
-- **Prediction check.** Compares the LSTM's past predictions with actual prices. The MAPE (mean absolute percentage error) of the LSTM is shown next to the repeat-last-close baseline. If the LSTM does not beat the baseline, the model has learned nothing useful.
+## How to run
 
+You need a modern browser, an internet connection and a local web server. The app uses JavaScript modules, so opening `index.html` by double-clicking does not work.
+
+1. Clone the repository. Replace `YOUR-USERNAME` with the GitHub username that owns it:
+
+   ```
+   git clone https://github.com/YOUR-USERNAME/BZUI-LSTM-BTCUSDT.git
+   cd BZUI-LSTM-BTCUSDT
+   ```
+
+2. Start a server. Either use the **Live Server** extension in VS Code (right-click `index.html`, then **Open with Live Server**), or run:
+
+   ```
+   python -m http.server 8000
+   ```
+
+3. With the Python server, open <http://localhost:8000>. Live Server opens the page for you.
+4. Wait for the chart to load, then press **Start** in the "Dummy account and bot" card.
+5. Press **Stop** to pause or **Reset account** to start again.
+
+## Test results and screenshots
+
+<!-- TODO: replace every [ ... ] below with values from your own live run, then delete this line. -->
+
+Test run: [date], [timeframe] timeframe, threshold ±[value]%, order size [value] BTC.
+
+### 1. Dummy account and portfolio summary
+
+![Dummy account showing initial and updated balances](screenshots/1-account.png)
+
+### 2. Simulated trade log
+
+![Table of simulated trades](screenshots/2-trades.png)
+
+### 3. LSTM forecast chart and network views
+
+![Price chart with LSTM forecast, gate values and unrolled network](screenshots/3-forecast-network.png)
+
+### Analysis
+
+| Result | Value |
+| --- | --- |
+| Candles checked | [ ] |
+| BUY / SELL / HOLD | [ ] / [ ] / [ ] |
+| Final equity | [ ] USDT |
+| Net profit/loss | [ ] USDT |
+| LSTM MAPE | [ ]% |
+| Repeat-last-close MAPE | [ ]% |
+
+[2 to 4 sentences: what the bot traded and why, whether the price then moved as predicted, and whether the LSTM beat the repeat-last-close baseline.]
 
 ## Limitations
 
-- Predictions are made on 1-second and other short-interval prices, which are noisy and mostly random. Small errors can look like a trend.
-- The model is retrained in the browser on each new candle, so results change from run to run because the weights start at random values.
-- Results are not financial advice.
+- The LSTM has 14 parameters and short-interval prices are very noisy, so its forecasts are not reliable.
+- Trading fees, spread and slippage are not simulated. Real results would be worse.
+- Balances and trades are kept in memory only, so reloading the page clears them.
+- Model weights start at random values, so each run is different.
+
+## Credits
+
+Based on [msuiit-ph/BZUI-LSTM-BTCUSDT](https://github.com/msuiit-ph/BZUI-LSTM-BTCUSDT) (MIT License). Interface built with [bzUI](https://github.com/bonezegei/bzUI).

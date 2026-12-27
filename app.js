@@ -1,6 +1,7 @@
 import { BzChart } from 'https://cdn.jsdelivr.net/gh/bonezegei/bzUI/dist/bzChart.min.js';
 import { TinyLSTM } from './tiny-lstm.js';
 import { createUnrollGraph } from './unroll-graph.js';
+import { createBotPanel } from './bot-panel.js';
 
 const SYMBOL = 'BTCUSDT';
 const HORIZON = 20;         // candles to forecast
@@ -292,6 +293,8 @@ function updateGraph() {
 
 buildGraph();
 
+const botPanel = createBotPanel(INTERVAL);
+
 // ---- Live loop ----
 function render() {
   const prevView = chart.view;
@@ -321,6 +324,14 @@ async function tick() {
     updateAccuracy();
     updateGraph();
     updateUnroll();
+    const latest = candles[candles.length - 1];
+    botPanel.update({
+      time: latest.time,
+      closeTime: latest.time + INTERVAL_MS[INTERVAL],
+      price: latest.c,
+      forecastPrice: forecast[HORIZON - 1], // end of the 20-candle forecast
+    });
+    liveEl.dataset.state = 'on';
     statusEl.textContent = `Live · updated ${new Date().toLocaleTimeString()} · ${candles.length} × ${INTERVAL} candles`;
   } catch (err) {
     liveEl.dataset.state = 'error';
@@ -365,7 +376,7 @@ timeframeSelect.addEventListener('change', () => {
   INTERVAL = timeframeSelect.value;
   predictions.clear(); // predictions are only comparable within one timeframe
   resetModel();
-
+  botPanel.setTimeframe(INTERVAL);
   recalc();
 });
 

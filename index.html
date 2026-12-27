@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BTC/USDT LSTM forecast · bzUI</title>
+  <title>BTC/USDT LSTM paper-trading bot · bzUI</title>
   <script>
     // Apply the saved or OS theme before first paint to avoid a flash.
     (function () {
@@ -42,6 +42,16 @@
     #lstm-graph .lg-y .lg-label, #lstm-graph .lg-y .lg-sub { fill: #ffffff; }
     #lstm-graph .lg-label { font-size: 14px; font-weight: 600; fill: var(--bz-text, #0f172a); }
     #lstm-graph .lg-sub { font-size: 12px; fill: #2563eb; font-weight: 600; }
+    .bot-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--bz-space-3); }
+    .bot-stats .bz-stat-card { padding: var(--bz-space-4); box-shadow: none; }
+    .bot-stats .bz-stat-value { font-variant-numeric: tabular-nums; }
+    #bot-pnl[data-sign="up"] { color: var(--bz-success); }
+    #bot-pnl[data-sign="down"] { color: var(--bz-danger); }
+    .btc-controls input[type="number"] { width: 110px; }
+    .bot-log { max-height: 420px; overflow: auto; border: 1px solid var(--bz-border); border-radius: var(--bz-radius-md, 8px); }
+    .bot-log thead th { position: sticky; top: 0; background: var(--bz-bg-card); }
+    .bot-log td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .bot-log p { margin: 0; padding: var(--bz-space-4); }
     .ug-stage { position: relative; height: 420px; border: 1px solid var(--bz-border, #e5e7eb); border-radius: var(--bz-radius-md, 8px); overflow: hidden; touch-action: none; }
     .ug-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
     .ug-canvas:focus-visible { outline: 2px solid var(--bz-focus-ring, #2563eb); outline-offset: -2px; }
@@ -51,7 +61,7 @@
   <main class="bz-container btc-page">
     <header class="bz-flex bz-justify-between bz-items-center bz-wrap bz-gap-4 bz-mb-6">
       <div>
-        <h1 class="bz-text-3xl bz-font-bold bz-m-0">BTC/USDT · LSTM forecast</h1>
+        <h1 class="bz-text-3xl bz-font-bold bz-m-0">BTC/USDT · LSTM paper-trading bot</h1>
         <p class="bz-text-muted bz-m-0">Binance public klines, the selected number of recent candles (up to 1000). Vertical lines mark the LSTM input window; the line after the last candle is the forecast.</p>
       </div>
     </header>
@@ -108,6 +118,40 @@
         <p id="accuracy" role="status"></p>
       </div>
       <p class="bz-text-muted bz-m-0">Educational demo only. A tiny LSTM on 1-second prices is not a trading signal.</p>
+    </section>
+
+    <section class="bz-card btc-net bz-mt-6" aria-labelledby="t-bot">
+      <div class="bz-flex bz-items-center bz-gap-3 bz-wrap">
+        <h2 id="t-bot" class="bz-text-lg bz-font-semibold bz-m-0">Dummy account and bot</h2>
+        <span id="bot-status" class="bz-badge bz-badge-lg" role="status">Stopped</span>
+        <span id="bot-position" class="bz-badge bz-badge-lg">Holding cash</span>
+      </div>
+      <div class="bot-stats">
+        <div class="bz-stat-card"><span class="bz-stat-label">USDT balance</span><span id="bot-usdt" class="bz-stat-value"></span><span id="bot-initial-usdt" class="bz-text-muted"></span></div>
+        <div class="bz-stat-card"><span class="bz-stat-label">BTC balance</span><span id="bot-btc" class="bz-stat-value"></span><span id="bot-initial-btc" class="bz-text-muted"></span></div>
+        <div class="bz-stat-card"><span class="bz-stat-label">Total equity (USDT)</span><span id="bot-equity" class="bz-stat-value"></span><span id="bot-initial-equity" class="bz-text-muted"></span></div>
+        <div class="bz-stat-card"><span class="bz-stat-label">Net profit/loss (USDT)</span><span id="bot-pnl" class="bz-stat-value"></span><span id="bot-pnl-pct" class="bz-text-muted"></span></div>
+      </div>
+      <div class="btc-controls">
+        <button type="button" id="bot-start" class="bz-btn bz-btn-success">Start</button>
+        <button type="button" id="bot-stop" class="bz-btn bz-btn-danger" disabled>Stop</button>
+        <button type="button" id="bot-reset" class="bz-btn bz-btn-outline">Reset account</button>
+        <label class="bz-flex bz-items-center bz-gap-2"><span>Threshold ±%</span><input id="bot-threshold" class="bz-form-control" type="number" min="0" step="any"></label>
+        <label class="bz-flex bz-items-center bz-gap-2"><span>Order size (BTC)</span><input id="bot-size" class="bz-form-control" type="number" min="0.0001" step="any"></label>
+      </div>
+      <div class="btc-info">
+        <p id="bot-forecast" class="bz-font-semibold"></p>
+        <p id="bot-decision" class="bz-text-muted"></p>
+      </div>
+      <h3 class="bz-text-md bz-font-semibold bz-m-0">Simulated trades (newest first)</h3>
+      <div class="bot-log" tabindex="0" role="region" aria-label="Simulated trades">
+        <table class="bz-table bz-table-compact">
+          <thead><tr><th>Time (UTC)</th><th>Side</th><th>Price</th><th>Quantity (BTC)</th><th>Predicted move</th><th>USDT after</th><th>BTC after</th><th>Equity after</th></tr></thead>
+          <tbody id="bot-trades"></tbody>
+        </table>
+        <p id="bot-empty" class="bz-text-muted">No trades yet.</p>
+      </div>
+      <p class="bz-text-muted bz-m-0">Simulation only. The balances exist in this page's JavaScript and return to the starting amount when you reload.</p>
     </section>
 
     <section class="bz-card btc-net bz-mt-6" aria-labelledby="t-net">
